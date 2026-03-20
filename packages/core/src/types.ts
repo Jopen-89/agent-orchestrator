@@ -193,6 +193,8 @@ export interface SessionSpawnConfig {
   lineage?: string[];
   /** Decomposition context — sibling task descriptions (passed to prompt builder) */
   siblings?: string[];
+  /** Git ref (commit hash or branch) to base the worktree on */
+  baseRef?: string;
 }
 
 /** Config for creating an orchestrator session */
@@ -433,6 +435,7 @@ export interface WorkspaceCreateConfig {
   project: ProjectConfig;
   sessionId: SessionId;
   branch: string;
+  baseRef?: string;
 }
 
 export interface WorkspaceInfo {

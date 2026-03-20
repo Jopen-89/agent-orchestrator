@@ -979,6 +979,7 @@ export function createSessionManager(deps: SessionManagerDeps): OpenCodeSessionM
           project,
           sessionId,
           branch,
+          baseRef: spawnConfig.baseRef,
         });
         workspacePath = wsInfo.path;
 
