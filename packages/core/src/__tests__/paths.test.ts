@@ -101,6 +101,12 @@ describe("Hash Generation", () => {
 });
 
 describe("Project ID Generation", () => {
+  it("prefers explicit project ID when provided", () => {
+    expect(generateProjectId("/Users/alice/repos/integrator", "frontend-team")).toBe(
+      "frontend-team",
+    );
+  });
+
   it("extracts basename correctly", () => {
     expect(generateProjectId("/Users/alice/repos/integrator")).toBe("integrator");
     expect(generateProjectId("/home/bob/my-app")).toBe("my-app");
@@ -140,6 +146,12 @@ describe("Instance ID Generation", () => {
     const instanceId = generateInstanceId(configPath, "/repos/integrator");
 
     expect(instanceId).toMatch(/^[a-f0-9]{12}-integrator$/);
+  });
+
+  it("uses explicit project ID when provided", () => {
+    const instanceId = generateInstanceId(configPath, "/repos/integrator", "frontend-team");
+
+    expect(instanceId).toMatch(/^[a-f0-9]{12}-frontend-team$/);
   });
 
   it("same config + same project = same instance ID", () => {

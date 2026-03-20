@@ -11,7 +11,7 @@
  */
 
 import { readFileSync, existsSync } from "node:fs";
-import { resolve, join, basename } from "node:path";
+import { resolve, join } from "node:path";
 import { homedir } from "node:os";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
@@ -227,10 +227,9 @@ function applyProjectDefaults(config: OrchestratorConfig): OrchestratorConfig {
       project.name = id;
     }
 
-    // Derive session prefix from project path basename if not set
+    // Derive session prefix from config key if not set
     if (!project.sessionPrefix) {
-      const projectId = basename(project.path);
-      project.sessionPrefix = generateSessionPrefix(projectId);
+      project.sessionPrefix = generateSessionPrefix(id);
     }
 
     const inferredPlugin = inferScmPlugin(project);
@@ -249,40 +248,14 @@ function applyProjectDefaults(config: OrchestratorConfig): OrchestratorConfig {
   return config;
 }
 
-/** Validate project uniqueness and session prefix collisions */
+/** Validate session prefix collisions */
 function validateProjectUniqueness(config: OrchestratorConfig): void {
-  // Check for duplicate project IDs (basenames)
-  const projectIds = new Set<string>();
-  const projectIdToPaths: Record<string, string[]> = {};
-
-  for (const [_configKey, project] of Object.entries(config.projects)) {
-    const projectId = basename(project.path);
-
-    if (!projectIdToPaths[projectId]) {
-      projectIdToPaths[projectId] = [];
-    }
-    projectIdToPaths[projectId].push(project.path);
-
-    if (projectIds.has(projectId)) {
-      const paths = projectIdToPaths[projectId].join(", ");
-      throw new Error(
-        `Duplicate project ID detected: "${projectId}"\n` +
-          `Multiple projects have the same directory basename:\n` +
-          `  ${paths}\n\n` +
-          `To fix this, ensure each project path has a unique directory name.\n` +
-          `Alternatively, you can use the config key as a unique identifier.`,
-      );
-    }
-    projectIds.add(projectId);
-  }
-
   // Check for duplicate session prefixes
   const prefixes = new Set<string>();
   const prefixToProject: Record<string, string> = {};
 
   for (const [configKey, project] of Object.entries(config.projects)) {
-    const projectId = basename(project.path);
-    const prefix = project.sessionPrefix || generateSessionPrefix(projectId);
+    const prefix = project.sessionPrefix || generateSessionPrefix(configKey);
 
     if (prefixes.has(prefix)) {
       const firstProjectKey = prefixToProject[prefix];

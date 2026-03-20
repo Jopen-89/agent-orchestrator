@@ -282,16 +282,16 @@ export function createSessionManager(deps: SessionManagerDeps): OpenCodeSessionM
   /**
    * Get the sessions directory for a project.
    */
-  function getProjectSessionsDir(project: ProjectConfig): string {
-    return getSessionsDir(config.configPath, project.path);
+  function getProjectSessionsDir(projectId: string, project: ProjectConfig): string {
+    return getSessionsDir(config.configPath, project.path, projectId);
   }
 
-  function getProjectPause(project: ProjectConfig): {
+  function getProjectPause(projectId: string, project: ProjectConfig): {
     until: Date;
     reason: string;
     sourceSessionId: string;
   } | null {
-    const sessionsDir = getProjectSessionsDir(project);
+    const sessionsDir = getProjectSessionsDir(projectId, project);
     const orchestratorId = `${project.sessionPrefix}-orchestrator`;
     const orchestratorRaw = readMetadataRaw(sessionsDir, orchestratorId);
     if (!orchestratorRaw) return null;
@@ -318,7 +318,7 @@ export function createSessionManager(deps: SessionManagerDeps): OpenCodeSessionM
   }
 
   function getManagedWorkspaceRoots(project: ProjectConfig, projectId?: string): string[] {
-    const roots = [getWorktreesDir(config.configPath, project.path)];
+    const roots = [getWorktreesDir(config.configPath, project.path, projectId)];
     const legacyIds = new Set<string>();
     if (projectId) {
       legacyIds.add(projectId);
@@ -513,8 +513,8 @@ export function createSessionManager(deps: SessionManagerDeps): OpenCodeSessionM
     return repaired;
   }
 
-  function loadActiveSessionRecords(project: ProjectConfig): ActiveSessionRecord[] {
-    const sessionsDir = getProjectSessionsDir(project);
+  function loadActiveSessionRecords(projectId: string, project: ProjectConfig): ActiveSessionRecord[] {
+    const sessionsDir = getProjectSessionsDir(projectId, project);
     if (!existsSync(sessionsDir)) return [];
 
     const records = listMetadata(sessionsDir).flatMap((sessionName) => {
@@ -754,7 +754,7 @@ export function createSessionManager(deps: SessionManagerDeps): OpenCodeSessionM
 
   function findSessionRecord(sessionId: SessionId): LocatedSession | null {
     for (const [projectId, project] of Object.entries(config.projects)) {
-      const sessionsDir = getProjectSessionsDir(project);
+      const sessionsDir = getProjectSessionsDir(projectId, project);
       const raw = readMetadataRaw(sessionsDir, sessionId);
       if (!raw) continue;
 
@@ -896,7 +896,7 @@ export function createSessionManager(deps: SessionManagerDeps): OpenCodeSessionM
       throw new Error(`Unknown project: ${spawnConfig.projectId}`);
     }
 
-    const pause = getProjectPause(project);
+    const pause = getProjectPause(spawnConfig.projectId, project);
     if (pause) {
       throw new Error(
         `Project is paused due to model rate limit until ${pause.until.toISOString()} (${pause.reason}; source: ${pause.sourceSessionId})`,
@@ -937,11 +937,11 @@ export function createSessionManager(deps: SessionManagerDeps): OpenCodeSessionM
     }
 
     // Get the sessions directory for this project
-    const sessionsDir = getProjectSessionsDir(project);
+    const sessionsDir = getProjectSessionsDir(spawnConfig.projectId, project);
 
     // Validate and store .origin file (new architecture only)
     if (config.configPath) {
-      validateAndStoreOrigin(config.configPath, project.path);
+      validateAndStoreOrigin(config.configPath, project.path, spawnConfig.projectId);
     }
 
     // Determine session ID — atomically reserve to prevent concurrent collisions
@@ -1196,7 +1196,7 @@ export function createSessionManager(deps: SessionManagerDeps): OpenCodeSessionM
       throw new Error(`Unknown project: ${orchestratorConfig.projectId}`);
     }
 
-    const pause = getProjectPause(project);
+    const pause = getProjectPause(orchestratorConfig.projectId, project);
     if (pause) {
       throw new Error(
         `Project is paused due to model rate limit until ${pause.until.toISOString()} (${pause.reason}; source: ${pause.sourceSessionId})`,
@@ -1229,11 +1229,11 @@ export function createSessionManager(deps: SessionManagerDeps): OpenCodeSessionM
     }
 
     // Get the sessions directory for this project
-    const sessionsDir = getProjectSessionsDir(project);
+    const sessionsDir = getProjectSessionsDir(orchestratorConfig.projectId, project);
 
     // Validate and store .origin file
     if (config.configPath) {
-      validateAndStoreOrigin(config.configPath, project.path);
+      validateAndStoreOrigin(config.configPath, project.path, orchestratorConfig.projectId);
     }
 
     // Setup agent hooks for automatic metadata updates
@@ -1246,7 +1246,11 @@ export function createSessionManager(deps: SessionManagerDeps): OpenCodeSessionM
     // via tmux send-keys or paste-buffer. File-based approach is reliable.
     let systemPromptFile: string | undefined;
     if (orchestratorConfig.systemPrompt) {
-      const baseDir = getProjectBaseDir(config.configPath, project.path);
+      const baseDir = getProjectBaseDir(
+        config.configPath,
+        project.path,
+        orchestratorConfig.projectId,
+      );
       mkdirSync(baseDir, { recursive: true });
       systemPromptFile = join(baseDir, "orchestrator-prompt.md");
       writeFileSync(systemPromptFile, orchestratorConfig.systemPrompt, "utf-8");
@@ -1444,7 +1448,7 @@ export function createSessionManager(deps: SessionManagerDeps): OpenCodeSessionM
   async function list(projectId?: string): Promise<Session[]> {
     const allSessions = Object.entries(config.projects).flatMap(([entryProjectId, project]) => {
       if (projectId && entryProjectId !== projectId) return [];
-      return loadActiveSessionRecords(project).map((record) => ({
+      return loadActiveSessionRecords(entryProjectId, project).map((record) => ({
         sessionName: record.sessionName,
         projectId: entryProjectId,
         raw: record.raw,
@@ -1456,7 +1460,7 @@ export function createSessionManager(deps: SessionManagerDeps): OpenCodeSessionM
       const project = config.projects[sessionProjectId];
       if (!project) return null;
 
-      const sessionsDir = getProjectSessionsDir(project);
+      const sessionsDir = getProjectSessionsDir(sessionProjectId, project);
 
       let createdAt: Date | undefined;
       let modifiedAt: Date | undefined;
@@ -1509,7 +1513,7 @@ export function createSessionManager(deps: SessionManagerDeps): OpenCodeSessionM
   async function get(sessionId: SessionId): Promise<Session | null> {
     // Try to find the session in any project's sessions directory
     for (const [projectId, project] of Object.entries(config.projects)) {
-      const sessionsDir = getProjectSessionsDir(project);
+      const sessionsDir = getProjectSessionsDir(projectId, project);
       const raw = readMetadataRaw(sessionsDir, sessionId);
       if (!raw) continue;
 
@@ -1721,7 +1725,7 @@ export function createSessionManager(deps: SessionManagerDeps): OpenCodeSessionM
     for (const [projectKey, project] of Object.entries(config.projects)) {
       if (projectId && projectKey !== projectId) continue;
 
-      const sessionsDir = getProjectSessionsDir(project);
+      const sessionsDir = getProjectSessionsDir(projectKey, project);
       for (const archivedId of listArchivedSessionIds(sessionsDir)) {
         if (activeSessionKeys.has(`${projectKey}:${archivedId}`)) continue;
 
@@ -1778,8 +1782,8 @@ export function createSessionManager(deps: SessionManagerDeps): OpenCodeSessionM
   }
 
   async function send(sessionId: SessionId, message: string): Promise<void> {
-    const { raw, sessionsDir, project } = requireSessionRecord(sessionId);
-    const pause = getProjectPause(project);
+    const { raw, sessionsDir, project, projectId } = requireSessionRecord(sessionId);
+    const pause = getProjectPause(projectId, project);
     const orchestratorId = `${project.sessionPrefix}-orchestrator`;
     if (pause && sessionId !== orchestratorId) {
       throw new Error(
@@ -2095,7 +2099,7 @@ export function createSessionManager(deps: SessionManagerDeps): OpenCodeSessionM
     }
 
     const conflictingSessions = new Set<SessionId>();
-    const activeRecords = loadActiveSessionRecords(project).filter(
+    const activeRecords = loadActiveSessionRecords(projectId, project).filter(
       (record) => record.sessionName !== sessionId,
     );
 
@@ -2208,7 +2212,7 @@ export function createSessionManager(deps: SessionManagerDeps): OpenCodeSessionM
     // Fall back to archived metadata (killed/cleaned sessions)
     if (!raw) {
       for (const [key, proj] of Object.entries(config.projects)) {
-        const dir = getProjectSessionsDir(proj);
+        const dir = getProjectSessionsDir(key, proj);
         const archived = readArchivedMetadataRaw(dir, sessionId);
         if (archived) {
           raw = archived;

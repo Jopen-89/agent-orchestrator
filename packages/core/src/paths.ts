@@ -25,11 +25,12 @@ export function generateConfigHash(configPath: string): string {
 }
 
 /**
- * Generate project ID from project path (basename of the path).
+ * Generate project ID from config key when available, else from project path.
+ * Example: config key "frontend-team" → "frontend-team"
  * Example: ~/repos/integrator → "integrator"
  */
-export function generateProjectId(projectPath: string): string {
-  return basename(projectPath);
+export function generateProjectId(projectPath: string, projectId?: string): string {
+  return projectId && projectId.trim().length > 0 ? projectId : basename(projectPath);
 }
 
 /**
@@ -37,10 +38,14 @@ export function generateProjectId(projectPath: string): string {
  * Format: {hash}-{projectId}
  * Example: "a3b4c5d6e7f8-integrator"
  */
-export function generateInstanceId(configPath: string, projectPath: string): string {
+export function generateInstanceId(
+  configPath: string,
+  projectPath: string,
+  projectId?: string,
+): string {
   const hash = generateConfigHash(configPath);
-  const projectId = generateProjectId(projectPath);
-  return `${hash}-${projectId}`;
+  const effectiveProjectId = generateProjectId(projectPath, projectId);
+  return `${hash}-${effectiveProjectId}`;
 }
 
 /**
@@ -81,8 +86,8 @@ export function generateSessionPrefix(projectId: string): string {
  * Get the project base directory for a given config and project.
  * Format: ~/.agent-orchestrator/{hash}-{projectId}
  */
-export function getProjectBaseDir(configPath: string, projectPath: string): string {
-  const instanceId = generateInstanceId(configPath, projectPath);
+export function getProjectBaseDir(configPath: string, projectPath: string, projectId?: string): string {
+  const instanceId = generateInstanceId(configPath, projectPath, projectId);
   return join(expandHome("~/.agent-orchestrator"), instanceId);
 }
 
@@ -99,40 +104,44 @@ export function getObservabilityBaseDir(configPath: string): string {
  * Get the sessions directory for a project.
  * Format: ~/.agent-orchestrator/{hash}-{projectId}/sessions
  */
-export function getSessionsDir(configPath: string, projectPath: string): string {
-  return join(getProjectBaseDir(configPath, projectPath), "sessions");
+export function getSessionsDir(configPath: string, projectPath: string, projectId?: string): string {
+  return join(getProjectBaseDir(configPath, projectPath, projectId), "sessions");
 }
 
 /**
  * Get the worktrees directory for a project.
  * Format: ~/.agent-orchestrator/{hash}-{projectId}/worktrees
  */
-export function getWorktreesDir(configPath: string, projectPath: string): string {
-  return join(getProjectBaseDir(configPath, projectPath), "worktrees");
+export function getWorktreesDir(configPath: string, projectPath: string, projectId?: string): string {
+  return join(getProjectBaseDir(configPath, projectPath, projectId), "worktrees");
 }
 
 /**
  * Get the feedback reports directory for a project.
  * Format: ~/.agent-orchestrator/{hash}-{projectId}/feedback-reports
  */
-export function getFeedbackReportsDir(configPath: string, projectPath: string): string {
-  return join(getProjectBaseDir(configPath, projectPath), "feedback-reports");
+export function getFeedbackReportsDir(
+  configPath: string,
+  projectPath: string,
+  projectId?: string,
+): string {
+  return join(getProjectBaseDir(configPath, projectPath, projectId), "feedback-reports");
 }
 
 /**
  * Get the archive directory for a project.
  * Format: ~/.agent-orchestrator/{hash}-{projectId}/archive
  */
-export function getArchiveDir(configPath: string, projectPath: string): string {
-  return join(getSessionsDir(configPath, projectPath), "archive");
+export function getArchiveDir(configPath: string, projectPath: string, projectId?: string): string {
+  return join(getSessionsDir(configPath, projectPath, projectId), "archive");
 }
 
 /**
  * Get the .origin file path for a project.
  * This file stores the config path for collision detection.
  */
-export function getOriginFilePath(configPath: string, projectPath: string): string {
-  return join(getProjectBaseDir(configPath, projectPath), ".origin");
+export function getOriginFilePath(configPath: string, projectPath: string, projectId?: string): string {
+  return join(getProjectBaseDir(configPath, projectPath, projectId), ".origin");
 }
 
 /**
@@ -187,8 +196,12 @@ export function expandHome(filepath: string): string {
  * Validate and store the .origin file for a project.
  * Throws if a hash collision is detected (different config, same hash).
  */
-export function validateAndStoreOrigin(configPath: string, projectPath: string): void {
-  const originPath = getOriginFilePath(configPath, projectPath);
+export function validateAndStoreOrigin(
+  configPath: string,
+  projectPath: string,
+  projectId?: string,
+): void {
+  const originPath = getOriginFilePath(configPath, projectPath, projectId);
   const resolvedConfigPath = realpathSync(configPath);
 
   if (existsSync(originPath)) {
@@ -196,7 +209,7 @@ export function validateAndStoreOrigin(configPath: string, projectPath: string):
     if (stored !== resolvedConfigPath) {
       throw new Error(
         `Hash collision detected!\n` +
-          `Directory: ${getProjectBaseDir(configPath, projectPath)}\n` +
+          `Directory: ${getProjectBaseDir(configPath, projectPath, projectId)}\n` +
           `Expected config: ${resolvedConfigPath}\n` +
           `Actual config: ${stored}\n` +
           `This is a rare hash collision. Please move one of the configs to a different directory.`,
@@ -204,7 +217,7 @@ export function validateAndStoreOrigin(configPath: string, projectPath: string):
     }
   } else {
     // Create project base directory and .origin file
-    const baseDir = getProjectBaseDir(configPath, projectPath);
+    const baseDir = getProjectBaseDir(configPath, projectPath, projectId);
     mkdirSync(baseDir, { recursive: true });
     writeFileSync(originPath, resolvedConfigPath, "utf-8");
   }

@@ -6,15 +6,15 @@ import { describe, it, expect } from "vitest";
 import { validateConfig } from "../config.js";
 
 describe("Config Validation - Project Uniqueness", () => {
-  it("rejects duplicate project IDs (same basename)", () => {
+  it("accepts duplicate basenames when config keys differ", () => {
     const config = {
       projects: {
-        proj1: {
+        "frontend-team": {
           path: "/repos/integrator",
           repo: "org/integrator",
           defaultBranch: "main",
         },
-        proj2: {
+        "backend-team": {
           path: "/other/integrator", // Same basename!
           repo: "org/integrator",
           defaultBranch: "main",
@@ -22,45 +22,18 @@ describe("Config Validation - Project Uniqueness", () => {
       },
     };
 
-    expect(() => validateConfig(config)).toThrow(/Duplicate project ID/);
-    expect(() => validateConfig(config)).toThrow(/integrator/);
-  });
-
-  it("error message shows conflicting paths", () => {
-    const config = {
-      projects: {
-        proj1: {
-          path: "/repos/integrator",
-          repo: "org/integrator",
-          defaultBranch: "main",
-        },
-        proj2: {
-          path: "/other/integrator",
-          repo: "org/integrator",
-          defaultBranch: "main",
-        },
-      },
-    };
-
-    try {
-      validateConfig(config);
-      expect.fail("Should have thrown");
-    } catch (err) {
-      const message = (err as Error).message;
-      expect(message).toContain("/repos/integrator");
-      expect(message).toContain("/other/integrator");
-    }
+    expect(() => validateConfig(config)).not.toThrow();
   });
 
   it("accepts unique basenames", () => {
     const config = {
       projects: {
-        proj1: {
+        "frontend-team": {
           path: "/repos/integrator",
           repo: "org/integrator",
           defaultBranch: "main",
         },
-        proj2: {
+        "backend-team": {
           path: "/repos/backend",
           repo: "org/backend",
           defaultBranch: "main",
@@ -98,34 +71,34 @@ describe("Config Validation - Session Prefix Uniqueness", () => {
   it("rejects duplicate auto-generated prefixes", () => {
     const config = {
       projects: {
-        proj1: {
+        "frontend-team": {
           path: "/repos/integrator",
           repo: "org/integrator",
           defaultBranch: "main",
-          // Auto-generates: "int"
+          // Auto-generates: "ft"
         },
-        proj2: {
+        "final-team": {
           path: "/repos/international",
           repo: "org/international",
           defaultBranch: "main",
-          // Auto-generates: "int" (collision!)
+          // Auto-generates: "ft" (collision!)
         },
       },
     };
 
     expect(() => validateConfig(config)).toThrow(/Duplicate session prefix/);
-    expect(() => validateConfig(config)).toThrow(/"int"/);
+    expect(() => validateConfig(config)).toThrow(/"ft"/);
   });
 
   it("error shows both conflicting projects", () => {
     const config = {
       projects: {
-        proj1: {
+        "frontend-team": {
           path: "/repos/integrator",
           repo: "org/integrator",
           defaultBranch: "main",
         },
-        proj2: {
+        "final-team": {
           path: "/repos/international",
           repo: "org/international",
           defaultBranch: "main",
@@ -138,8 +111,8 @@ describe("Config Validation - Session Prefix Uniqueness", () => {
       expect.fail("Should have thrown");
     } catch (err) {
       const message = (err as Error).message;
-      expect(message).toContain("integrator");
-      expect(message).toContain("international");
+      expect(message).toContain("frontend-team");
+      expect(message).toContain("final-team");
     }
   });
 
@@ -215,17 +188,17 @@ describe("Config Validation - Session Prefix Uniqueness", () => {
   it("detects collision when explicit matches auto-generated", () => {
     const config = {
       projects: {
-        proj1: {
+        "frontend-team": {
           path: "/repos/integrator",
           repo: "org/integrator",
           defaultBranch: "main",
-          // Auto-generates: "int"
+          // Auto-generates: "ft"
         },
         proj2: {
           path: "/repos/backend",
           repo: "org/backend",
           defaultBranch: "main",
-          sessionPrefix: "int", // Explicit collision with auto-generated
+          sessionPrefix: "ft", // Explicit collision with auto-generated
         },
       },
     };
@@ -381,7 +354,7 @@ describe("Config Schema Validation", () => {
   it("sessionPrefix is optional", () => {
     const config = {
       projects: {
-        proj1: {
+        test: {
           path: "/repos/test",
           repo: "org/test",
           defaultBranch: "main",
@@ -391,8 +364,8 @@ describe("Config Schema Validation", () => {
     };
 
     const validated = validateConfig(config);
-    expect(validated.projects.proj1.sessionPrefix).toBeDefined();
-    expect(validated.projects.proj1.sessionPrefix).toBe("test"); // "test" is 4 chars, used as-is
+    expect(validated.projects.test.sessionPrefix).toBeDefined();
+    expect(validated.projects.test.sessionPrefix).toBe("test"); // config key "test" is 4 chars
   });
 
   it("accepts orchestratorModel in agentConfig", () => {
@@ -482,10 +455,10 @@ describe("Config Schema Validation", () => {
 });
 
 describe("Config Defaults", () => {
-  it("applies default session prefix from project ID", () => {
+  it("applies default session prefix from config key", () => {
     const config = {
       projects: {
-        proj1: {
+        integrator: {
           path: "/repos/integrator",
           repo: "org/integrator",
           defaultBranch: "main",
@@ -494,7 +467,7 @@ describe("Config Defaults", () => {
     };
 
     const validated = validateConfig(config);
-    expect(validated.projects.proj1.sessionPrefix).toBe("int");
+    expect(validated.projects.integrator.sessionPrefix).toBe("int");
   });
 
   it("applies default project name from config key", () => {
