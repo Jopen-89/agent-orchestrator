@@ -167,6 +167,32 @@ describe("workspace.create()", () => {
     );
   });
 
+  it("uses explicit baseRef when provided", async () => {
+    const ws = create();
+
+    mockGitSuccess(""); // fetch
+    mockGitSuccess(""); // worktree add
+
+    await ws.create(
+      makeCreateConfig({
+        baseRef: "764bec21c16c1eafdf07c637badda207808592e4",
+      }),
+    );
+
+    expect(mockExecFileAsync).toHaveBeenCalledWith(
+      "git",
+      [
+        "worktree",
+        "add",
+        "-b",
+        "feat/TEST-1",
+        "/mock-home/.worktrees/myproject/session-1",
+        "764bec21c16c1eafdf07c637badda207808592e4",
+      ],
+      { cwd: "/repo/path" },
+    );
+  });
+
   it("creates the project worktree directory", async () => {
     const ws = create();
 
@@ -325,6 +351,44 @@ describe("workspace.create()", () => {
     // fetch should use expanded path
     expect(mockExecFileAsync).toHaveBeenCalledWith("git", ["fetch", "origin", "--quiet"], {
       cwd: "/mock-home/my-repo",
+    });
+  });
+});
+
+describe("workspace.restore()", () => {
+  it("uses explicit baseRef when local and remote branch are unavailable", async () => {
+    const ws = create();
+
+    mockGitSuccess(""); // worktree prune
+    mockGitSuccess(""); // fetch
+    mockGitError("local branch missing"); // worktree add existing branch
+    mockGitError("remote branch missing"); // worktree add from origin/<branch>
+    mockGitSuccess(""); // worktree add from baseRef
+
+    const info = await ws.restore!(
+      makeCreateConfig({
+        baseRef: "764bec21c16c1eafdf07c637badda207808592e4",
+      }),
+      "/mock-home/.worktrees/myproject/session-1",
+    );
+
+    expect(mockExecFileAsync).toHaveBeenCalledWith(
+      "git",
+      [
+        "worktree",
+        "add",
+        "-b",
+        "feat/TEST-1",
+        "/mock-home/.worktrees/myproject/session-1",
+        "764bec21c16c1eafdf07c637badda207808592e4",
+      ],
+      { cwd: "/repo/path" },
+    );
+    expect(info).toEqual({
+      path: "/mock-home/.worktrees/myproject/session-1",
+      branch: "feat/TEST-1",
+      sessionId: "session-1",
+      projectId: "myproject",
     });
   });
 });
